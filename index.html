@@ -1,13 +1,15 @@
 <!doctype html>
 <html lang="th">
 <head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Easy Mind Map — Auto-Layout Mind Map Builder</title>
   <!-- Open Graph / LINE / Facebook -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://aqualight-code.github.io/EasyMindMap/" />
   <meta property="og:title" content="EasyMindMap - สร้าง Mind Map ออนไลน์ง่ายๆ" />
   <meta property="og:description" content="เครื่องมือช่วยสร้างแผนผังความคิด (Mind Map) ใช้งานง่าย รวดเร็ว ผ่านเว็บเบราว์เซอร์" />
   <meta property="og:image" content="https://aqualight-code.github.io/EasyMindMap/og-image.png" />
-
   <!-- Twitter Card (ช่วยให้แอปอื่นๆ แสดงผลสวยขึ้นด้วย) -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="EasyMindMap - สร้าง Mind Map ออนไลน์ง่ายๆ" />
@@ -15,9 +17,6 @@
   <meta name="twitter:image" content="https://aqualight-code.github.io/EasyMindMap/og-image.png" />
   <link rel="icon" type="image/png" href="https://aqualight-code.github.io/EasyMindMap/favicon.png" />
   <link rel="apple-touch-icon" href="https://aqualight-code.github.io/EasyMindMap/favicon.png" />
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Easy Mind Map — Auto-Layout Mind Map Builder</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Mali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Pridi:wght@400;500;600;700&family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -6114,6 +6113,17 @@
         setTimeout(() => URL.revokeObjectURL(url), 1500);
       }
 
+      function getExportBaseFilename() {
+        const raw = (state.root && typeof state.root.title === 'string') ? state.root.title.trim() : '';
+        const cleaned = raw
+          .replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .replace(/^\.+|\.+$/g, '')
+          .trim()
+          .slice(0, 80);
+        return cleaned || 'EasyMindMap';
+      }
+
       async function buildStandaloneSvgString() {
         const normalizedFont = normalizeFontChoice(state.fontFamily);
         const activeFontOpt = FONT_OPTIONS[normalizedFont];
@@ -6194,7 +6204,7 @@
         try {
           const { svgString } = await buildStandaloneSvgString();
           const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-          triggerDownload(blob, 'mindmap.svg');
+          triggerDownload(blob, `${getExportBaseFilename()}.svg`);
         } catch (_) {
           showAlert(t('errSvgExport'));
         } finally {
@@ -6371,10 +6381,9 @@
               ctx.drawImage(img, drawX, drawY, drawW, drawH);
               URL.revokeObjectURL(url);
 
-              const fileTag = selectedPngPreset === 'custom' ? `${targetW}x${targetH}` : selectedPngPreset;
               canvas.toBlob((pngBlob) => {
                 if (pngBlob) {
-                  triggerDownload(pngBlob, `mindmap-${fileTag}.png`);
+                  triggerDownload(pngBlob, `${getExportBaseFilename()}.png`);
                   resolve();
                 } else {
                   reject(new Error('PNG blob creation failed'));
@@ -6410,7 +6419,7 @@
           root: state.root
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-        triggerDownload(blob, 'mindmap-data.json');
+        triggerDownload(blob, `${getExportBaseFilename()}.json`);
       });
 
       const fileImportInput = document.getElementById('file-import-json');
