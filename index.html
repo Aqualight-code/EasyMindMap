@@ -2375,6 +2375,13 @@
               </span>
               <span class="dropdown-kbd">Vector</span>
             </button>
+            <button type="button" class="dropdown-item" id="btn-export-pdf" role="menuitem">
+              <span class="dropdown-item-left">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                Export PDF
+              </span>
+              <span class="dropdown-kbd">A4 PDF</span>
+            </button>
             <div class="dropdown-divider"></div>
             <div class="dropdown-section-label">ข้อมูลโปรเจกต์</div>
             <button type="button" class="dropdown-item" id="btn-export-json" role="menuitem">
@@ -2693,6 +2700,7 @@
           resErrRange: 'กรุณาระบุความกว้างและความสูงระหว่าง 320 ถึง 7680 px',
           errSvgExport: 'ไม่สามารถสร้างไฟล์ SVG ได้ กรุณาลองใหม่อีกครั้ง',
           errPngExport: 'ไม่สามารถแปลงภาพ PNG ได้ กรุณาลองลดขนาดความละเอียดหรือส่งออกเป็น SVG แทน',
+          errPdfExport: 'ไม่สามารถสร้างไฟล์ PDF ได้ กรุณาลองใหม่อีกครั้ง',
           errInvalidJson: 'ไฟล์ JSON ไม่ถูกต้อง กรุณาเลือกไฟล์ที่ส่งออกจากแอปนี้',
           errEyeDropperUnsupported: 'เบราว์เซอร์นี้ไม่รองรับ EyeDropper API (รองรับบน Chrome / Edge เดสก์ท็อป) สามารถเลือกสีจาก Color Picker แทนได้ครับ',
           errEyeDropperFailed: 'ไม่สามารถเปิดเครื่องมือดูดสีในหน้าต่างนี้ได้ กรุณาเลือกสีจาก Color Picker แทน',
@@ -2774,6 +2782,7 @@
           resErrRange: 'Please enter width and height between 320 and 7680 px.',
           errSvgExport: 'Could not generate SVG file. Please try again.',
           errPngExport: 'Could not render PNG image. Try a smaller resolution or export as SVG instead.',
+          errPdfExport: 'Could not generate PDF file. Please try again.',
           errInvalidJson: 'Invalid JSON file. Please select a file exported from Easy Mind Map.',
           errEyeDropperUnsupported: 'EyeDropper API is not supported in this browser (available on desktop Chrome / Edge). You can use the Color Picker instead.',
           errEyeDropperFailed: 'Could not open EyeDropper in this window. Please use the Color Picker instead.',
@@ -6207,6 +6216,156 @@
           triggerDownload(blob, `${getExportBaseFilename()}.svg`);
         } catch (_) {
           showAlert(t('errSvgExport'));
+        } finally {
+          setExportLoading(false);
+        }
+      });
+
+      /* ---- Pure Client-Side High-Res A4 PDF 1.4 Builder (Zero External Dependencies) ---- */
+      function buildPdfFromJpeg(jpegBytes, imgW, imgH) {
+        const encoder = new TextEncoder();
+        const isLandscape = imgW >= imgH;
+        const pageW = isLandscape ? 841.89 : 595.28;
+        const pageH = isLandscape ? 595.28 : 841.89;
+        const margin = 24;
+        const fitScale = Math.min((pageW - margin * 2) / imgW, (pageH - margin * 2) / imgH);
+        const drawW = imgW * fitScale;
+        const drawH = imgH * fitScale;
+        const drawX = (pageW - drawW) * 0.5;
+        const drawY = (pageH - drawH) * 0.5;
+
+        const chunks = [];
+        let offset = 0;
+        function pushStr(str) {
+          const b = encoder.encode(str);
+          chunks.push(b);
+          offset += b.length;
+        }
+        function pushBytes(b) {
+          chunks.push(b);
+          offset += b.length;
+        }
+
+        const objOffsets = [0]; // index 0 is free object 0000000000 65535 f
+        pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+        // Obj 1: Catalog
+        objOffsets.push(offset);
+        pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+        // Obj 2: Pages
+        objOffsets.push(offset);
+        pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+        // Obj 3: Page
+        objOffsets.push(offset);
+        pushStr(
+          `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] ` +
+          `/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
+        );
+
+        // Obj 4: Embedded JPEG Image XObject
+        objOffsets.push(offset);
+        pushStr(
+          `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} ` +
+          `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+        );
+        pushBytes(jpegBytes);
+        pushStr('\nendstream\nendobj\n');
+
+        // Obj 5: Page Content Stream
+        const contentStream = `q ${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${drawX.toFixed(2)} ${drawY.toFixed(2)} cm /Im0 Do Q\n`;
+        const contentBytes = encoder.encode(contentStream);
+        objOffsets.push(offset);
+        pushStr(`5 0 obj\n<< /Length ${contentBytes.length} >>\nstream\n`);
+        pushBytes(contentBytes);
+        pushStr('endstream\nendobj\n');
+
+        // Cross-reference table
+        const xrefOffset = offset;
+        pushStr(`xref\n0 ${objOffsets.length}\n`);
+        pushStr('0000000000 65535 f \n');
+        for (let i = 1; i < objOffsets.length; i++) {
+          pushStr(String(objOffsets[i]).padStart(10, '0') + ' 00000 n \n');
+        }
+
+        // Trailer
+        pushStr(
+          `trailer\n<< /Size ${objOffsets.length} /Root 1 0 R >>\n` +
+          `startxref\n${xrefOffset}\n%%EOF\n`
+        );
+
+        const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
+        const out = new Uint8Array(totalLen);
+        let pos = 0;
+        for (const c of chunks) {
+          out.set(c, pos);
+          pos += c.length;
+        }
+        return out;
+      }
+
+      document.getElementById('btn-export-pdf').addEventListener('click', async () => {
+        setExportLoading(true);
+        try {
+          if (document.fonts && document.fonts.ready) {
+            await document.fonts.ready;
+          }
+          const { svgString, width: svgW, height: svgH } = await buildStandaloneSvgString();
+          const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(svgBlob);
+
+          await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+              // High-resolution print-ready rasterization (~300 DPI equivalent on A4)
+              const maxLongEdge = 2800;
+              const scale = Math.min(3, Math.max(1.5, maxLongEdge / Math.max(svgW, svgH)));
+              const targetW = Math.max(1, Math.round(svgW * scale));
+              const targetH = Math.max(1, Math.round(svgH * scale));
+
+              const canvas = document.createElement('canvas');
+              canvas.width = targetW;
+              canvas.height = targetH;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                URL.revokeObjectURL(url);
+                reject(new Error('Canvas context unavailable'));
+                return;
+              }
+
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, targetW, targetH);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, targetW, targetH);
+              URL.revokeObjectURL(url);
+
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+              const b64 = dataUrl.split(',')[1];
+              if (!b64) {
+                reject(new Error('JPEG encoding failed'));
+                return;
+              }
+              const binStr = atob(b64);
+              const jpegBytes = new Uint8Array(binStr.length);
+              for (let i = 0; i < binStr.length; i++) {
+                jpegBytes[i] = binStr.charCodeAt(i);
+              }
+
+              const pdfBytes = buildPdfFromJpeg(jpegBytes, targetW, targetH);
+              const pdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+              triggerDownload(pdfBlob, `${getExportBaseFilename()}.pdf`);
+              resolve();
+            };
+            img.onerror = () => {
+              URL.revokeObjectURL(url);
+              reject(new Error('PDF image conversion failed'));
+            };
+            img.src = url;
+          });
+        } catch (_) {
+          showAlert(t('errPdfExport'));
         } finally {
           setExportLoading(false);
         }
